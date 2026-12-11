@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ceg.tr - Meyve Oyunu</title>
+  <style>
+    *{box-sizing:border-box} body{margin:0;padding:22px;min-height:100vh;color:#f1f5f9;font:16px/1.45 system-ui,sans-serif;background:radial-gradient(circle at top,#172338,#0b111e 70%)}
+    button{font:inherit}.container{width:min(920px,100%);margin:auto}header{text-align:center;margin-bottom:20px}h1{margin:0;color:#facc15;font-size:clamp(2rem,7vw,2.8rem)}header p{margin:4px;color:#cbd5e1;letter-spacing:1.5px;font-size:.82rem}
+    .layout{display:grid;grid-template-columns:220px minmax(0,1fr);gap:14px}.panel{padding:15px;border:1px solid #293852;border-radius:14px;background:#141e30eb;box-shadow:0 10px 25px #0005}h2{margin:0 0 12px;font-size:.9rem}#history{list-style:none;padding:0;margin:0 0 12px;min-height:100px}
+    #history li{padding:6px 8px;margin-bottom:4px;border-radius:7px;background:#0f172aa6}.controls{display:flex;gap:7px}.controls button,.fruit{border:0;color:white;font-weight:700;cursor:pointer;border-radius:9px}.controls button{flex:1;padding:8px 5px;background:#334155}.controls .reset{background:#b91c1c}
+    .card{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0;padding:12px;border:1px solid #334155;border-radius:11px;background:#0f172abf}.card:first-of-type{border:2px solid #facc15}.label{color:#94a3b8;font-size:.72rem;font-weight:700}.name{font-weight:800}.mult{color:#94a3b8;font-size:.8rem}.pct{color:#facc15;font-weight:800;white-space:nowrap}
+    .scores{margin-top:12px;padding:12px;border:1px solid #293852;border-radius:10px}#all-scores{display:grid;grid-template-columns:1fr 1fr;gap:5px 14px}.score-row{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #33415580;font-size:.85rem}.score-val{color:#facc15}
+    .fruits{display:grid;grid-template-columns:repeat(8,1fr);gap:9px;margin-top:14px}.fruit{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 5px;box-shadow:0 6px 15px #0005}.fruit:hover{filter:brightness(1.12);transform:translateY(-2px)}.emoji{font-size:1.7rem}.fmult{padding:1px 7px;border-radius:999px;background:#0004;font-size:.7rem}
+    @media(max-width:740px){body{padding:14px}.layout{grid-template-columns:1fr}.fruits{grid-template-columns:repeat(4,1fr)}}
+  </style>
+</head>
+<body>
+<main class="container">
+  <header><h1>ceg.tr</h1><p>GELİŞMİŞ TAHMİN MOTORU V3 · MEYVE OYUNU</p></header>
+  <div class="layout">
+    <section class="panel"><h2>🕒 SON 10 SONUÇ (<span id="hist-count">0</span>/10)</h2><ul id="history"></ul><div class="controls"><button onclick="undoLast()">↩️ Geri Al</button><button class="reset" onclick="resetHistory()">🔄 Sıfırla</button></div></section>
+    <section class="panel"><h2>🎯 STRATEJİK TAHMİNLER</h2><div id="top-picks"></div><div class="scores"><h2>📊 TÜM SKORLAR</h2><div id="all-scores"></div></div></section>
+  </div>
+  <section class="fruits" id="fruits"></section>
+</main>
+<script>
+const fruits=[
+  {id:"karpuz",name:"Karpuz",mult:5,emoji:"🍉",color:"#e74c3c"},
+  {id:"kavun",name:"Kavun",mult:5,emoji:"🍈",color:"#2ecc71"},
+  {id:"uzum",name:"Üzüm",mult:5,emoji:"🍇",color:"#9b59b6"},
+  {id:"dut",name:"Dut",mult:5,emoji:"🫐",color:"#3498db"},
+  {id:"elma",name:"Elma",mult:10,emoji:"🍏",color:"#27ae60"},
+  {id:"kayisi",name:"Kayısı",mult:15,emoji:"🍑",color:"#f39c12"},
+  {id:"incir",name:"İncir",mult:25,emoji:"🌰",color:"#8e44ad"},
+  {id:"kiraz",name:"Kiraz",mult:40,emoji:"🍒",color:"#c0392b"}
+];
+let history=["uzum","kavun","uzum","kavun","kavun","dut"],roundCounter=history.length;
+const fruitMap=Object.fromEntries(fruits.map(f=>[f.id,f]));
+function predictions(){
+  const recent=history.slice(0,10),n=recent.length;
+  const inv=Object.fromEntries(fruits.map(f=>[f.id,1/f.mult])),total=Object.values(inv).reduce((a,b)=>a+b,0);
+  const base=Object.fromEntries(fruits.map(f=>[f.id,inv[f.id]/total])),raw={},scores=[];
+  fruits.forEach((f,idx)=>{
+    let score=base[f.id]*55;
+    if(n){
+      const seen=recent.indexOf(f.id),count=recent.filter(id=>id===f.id).length;
+      score+=(seen<0?n+2:seen)**0.65*4.2;
+      const deficit=Math.max(-2,Math.min(2.5,base[f.id]*n-count));score+=deficit*5.5;
+      if(recent.slice(0,3).includes(f.id))score-=6.5;
+      if(recent[0]===f.id)score-=f.mult>=10?10:6;
+      const last=recent[0];let hits=0,totalFollow=0;
+      for(let i=0;i<n-1;i++)if(recent[i+1]===last){totalFollow++;if(recent[i]===f.id)hits++}
+      if(totalFollow)score+=hits/totalFollow*16;
+      score+=((roundCounter*7+idx*13+last.length)%9)*0.85;
+    }
+    raw[f.id]=Math.max(score,1);
+  });
+  const values=Object.values(raw),min=Math.min(...values),span=Math.max(...values)-min||1;
+  fruits.forEach(f=>scores.push({...f,pct:Math.round((45.3+((raw[f.id]-min)/span)**0.85*43.2)*10)/10}));
+  return scores.sort((a,b)=>b.pct-a.pct);
+}
+function render(){
+  document.getElementById("hist-count").textContent=history.length;
+  const ul=document.getElementById("history");ul.replaceChildren();
+  history.forEach((id,i)=>{const f=fruitMap[id],li=document.createElement("li");li.textContent=`${i===0?"🆕 ":""}${f.emoji} ${f.name} · ${f.mult}x`;ul.append(li)});
+  const picks=document.getElementById("top-picks"),data=predictions();picks.replaceChildren();
+  data.slice(0,3).forEach((f,i)=>{const card=document.createElement("div");card.className="card";const info=document.createElement("div"),label=document.createElement("div"),name=document.createElement("div");label.className="label";label.textContent=["🏆 ANA TERCİH","📈 DESTEK","🎲 SÜRPRİZ"][i];name.className="name";name.textContent=`${f.emoji} ${f.name} (${f.mult} kat)`;info.append(label,name);const pct=document.createElement("div");pct.className="pct";pct.textContent=`%${f.pct.toFixed(1)}`;card.append(info,pct);picks.append(card)});
+  const all=document.getElementById("all-scores");all.replaceChildren();data.forEach((f,i)=>{const row=document.createElement("div");row.className="score-row";row.innerHTML=`<span>${i+1}. ${f.emoji} ${f.name}</span><span class="score-val">%${f.pct.toFixed(1)}</span>`;all.append(row)});
+}
+function addResult(id){if(fruitMap[id]){history.unshift(id);roundCounter++;history=history.slice(0,10)}render()}
+function undoLast(){if(history.length){history.shift();roundCounter=Math.max(0,roundCounter-1)}render()}
+function resetHistory(){history=[];roundCounter=0;render()}
+const buttons=document.getElementById("fruits");
+fruits.forEach(f=>{const b=document.createElement("button");b.className="fruit";b.style.background=f.color;b.innerHTML=`<span class="emoji">${f.emoji}</span><span>${f.name}</span><span class="fmult">${f.mult} kat</span>`;b.onclick=()=>addResult(f.id);buttons.append(b)});
+render();
+</script>
+</body>
+</html>
